@@ -86,47 +86,47 @@ xepersian) embeds Latin runs inline.
 
 ## Building with Docker (recommended)
 
-If compiling locally is fiddly — missing packages, wrong fonts, the
-variable-font/xdvipdfmx crash — use the container. It pins TeX Live, the
-fonts (Amiri, Gulzar, and a pre-instanced static EB Garamond), and the
-Python tools, so the build is identical everywhere.
+The container pins the whole toolchain so the build is identical
+everywhere. It was rebuilt from scratch around three rules learned from
+real failures:
+
+- **Fonts are vendored** in `./fonts` (Amiri, Gulzar, pre-instanced
+  static EB Garamond, with their OFL licenses) and `COPY`'d into the
+  image — no downloads, no variable-font instancing, nothing network-
+  dependent at build time.
+- **`texlive-pictures` is installed explicitly** — it provides
+  `qrcode.sty`, which the class needs for the QR audio blocks and which
+  `texlive-latex-extra` does *not* pull in under
+  `--no-install-recommends`. Its absence is why earlier images failed.
+- **No heredocs** anywhere in the Dockerfile (BuildKit rejects them).
 
 ```sh
-docker build -t ketab-book .                       # once (~10 min, cached after)
-docker run --rm -v "$PWD:/book" ketab-book         # -> main.pdf next to your sources
+docker build -t ketab-book .                       # once; cached after
+docker run --rm -v "$PWD:/book" ketab-book         # -> main.pdf
 ```
 
 Other subcommands:
 
 ```sh
+docker run --rm -v "$PWD:/book" ketab-book doctor          # full diagnostics
 docker run --rm -v "$PWD:/book" ketab-book lint            # typography linter
 docker run --rm -v "$PWD:/book" ketab-book fix  main.tex   # apply safe fixes
-docker run --rm -v "$PWD:/book" ketab-book clean           # remove build files
-docker run --rm -v "$PWD:/book" ketab-book shell           # poke around inside
+docker run --rm -v "$PWD:/book" ketab-book clean
+docker run --rm -v "$PWD:/book" ketab-book shell
 docker run --rm -v "$PWD:/book" -e MAIN=other ketab-book   # build other.tex
 ```
 
-The `-v "$PWD:/book"` mount means the container writes `main.pdf` straight
-back into your working directory; nothing is baked into the image. The
-Persian index runs automatically inside `latexmk` (via `.latexmkrc`), so a
-single command yields the fully-indexed PDF.
+**If anything fails, run `doctor` first** — it checks the TeX packages
+(`xepersian`, `bidi`, `bidipoem`, `zref-perpage`, `qrcode`), the three
+font families, and the project files, and names exactly what's missing.
 
-> **If `xelatex` fails with "Command \c@abspage already defined":** you have
-> an old copy of the class. `bidi` (loaded by xepersian) now pulls in
-> `zref-abspage`, which clashes with the standalone `perpage` package. This
-> version uses `zref-perpage` loaded *after* xepersian instead, sharing
-> bidi's counter. Make sure your `ketab.cls` loads `zref-perpage`, not
-> `perpage`.
-
-> **If `docker build` fails with "unterminated heredoc":** you have an old
-> copy of the Dockerfile. This version instances the fonts via
-> `tools/instance-garamond.py` (COPY'd in) instead of an inline heredoc, which
-> BuildKit's parser rejects. Make sure `tools/instance-garamond.py` is present
-> next to the Dockerfile.
-
-Fonts are fetched from Google Fonts at image-build time. If you licensed
-foundry faces (XB Zar, IranNastaliq …), drop the `.ttf` files next to the
-Dockerfile and add a `COPY *.ttf $FONTDIR/` line before `fc-cache`.
+The `pdf` command also refuses up front — with the fix spelled out — if
+it detects a pre-fix `ketab.cls` that still loads the standalone
+`perpage` package (the "`Command \c@abspage already defined`" failure);
+`-e SKIP_PREFLIGHT=1` overrides. The Persian index runs automatically
+inside `latexmk` via `.latexmkrc`, so one command yields the fully-
+indexed PDF. Licensed foundry faces: drop the `.ttf`s into `fonts/`
+and rebuild the image.
 
 ## نمایه (back-of-book index)
 
